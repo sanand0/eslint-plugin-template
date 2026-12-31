@@ -77,6 +77,21 @@ describe('run-lint', function () {
     },
   })
 
+  it('keeps template tags inside a JS block comment from closing it early', async function () {
+    const source = `/* var url = "{% url 'api:foo' 'ANY' %}"; */
+var unused = {{ value }}`
+    const [report] = await engine.lintText(source, { filePath: 'test/sample/sample.js' })
+    expect(report.messages).to.have.length(1)
+    expect(report.messages[0]).to.include({ ruleId: 'no-unused-vars', line: 2, column: 5 })
+  })
+
+  it('preserves multiline JS block comments without hiding nearby templates', function () {
+    const comment = '/* {{ value }}\n{# note #} {% raw value %} */'
+    const prefix = '// /* only a line comment\nvar start = "/*"; '
+    const source = prefix + 'var a = {{first}}; ' + comment + ' var b = {{second}};'
+    expect(detemplatize(source)).to.equal(prefix + 'var a = {/*   */}; ' + comment + ' var b = {/*    */};')
+  })
+
   it('returns errors on JS templates', async function() {
     const reports = await engine.lintFiles(['test/sample/sample.js'])
     expect(reports[0].errorCount).to.equal(2)
