@@ -29,6 +29,14 @@ describe('preprocess', function() {
     expect(detemplatize(source)).to.deep.equal(target)
   })
 
+  it('keeps code between separate template comments', function () {
+    const source = '{# {% comment %} #}run(){%comment%}skip(){%endcomment%}'
+    const result = detemplatize(source)
+    expect(result).to.include('*/run()/*')
+    expect(result).not.to.include('skip()')
+    expect(result).to.have.lengthOf(source.length)
+  })
+
   it('works with tags inside quotes', function () {
     const source = 'let x = \'{% \'\' %}\''
     const target = 'let x = \'/*    */\''
@@ -75,6 +83,27 @@ describe('run-lint', function () {
       html: require('eslint-plugin-html'),
       template: plugin,
     },
+  })
+
+  it('ignores an unclosed {# inside a comment block and lints the next line', async function () {
+    const source = '{% comment %}{#doStuff();\n{% endcomment %}\nvar unused = 1'
+    const reports = await engine.lintText(source, { filePath: 'test/sample/sample.js' })
+    expect(reports[0].messages).to.have.lengthOf(1)
+    expect(reports[0].messages[0]).to.include({ ruleId: 'no-unused-vars', line: 3, column: 5 })
+  })
+
+  it('skips an endcomment tag inside a complete inline comment', async function () {
+    const source = '{% comment %}{# {% endcomment %} #}{% endcomment %}\nvar unused = 1'
+    const reports = await engine.lintText(source, { filePath: 'test/sample/sample.js' })
+    expect(reports[0].messages).to.have.lengthOf(1)
+    expect(reports[0].messages[0]).to.include({ ruleId: 'no-unused-vars', line: 2, column: 5 })
+  })
+
+  it('does not pair an unclosed {# with a later inline comment', async function () {
+    const source = '{% comment %}{#doStuff();\n{% endcomment %}\nvar unused = 1\n{# next #}'
+    const reports = await engine.lintText(source, { filePath: 'test/sample/sample.js' })
+    expect(reports[0].messages).to.have.lengthOf(1)
+    expect(reports[0].messages[0]).to.include({ ruleId: 'no-unused-vars', line: 3, column: 5 })
   })
 
   it('returns errors on JS templates', async function() {
