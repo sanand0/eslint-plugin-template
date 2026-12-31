@@ -92,6 +92,20 @@ describe('run-lint', function () {
     expect(reports[0].messages[0]).to.include({ ruleId: 'no-unused-vars', line: 3, column: 5 })
   })
 
+  it('skips an endcomment tag inside a complete inline comment', async function () {
+    const source = '{% comment %}{# {% endcomment %} #}{% endcomment %}\nvar unused = 1'
+    const reports = await engine.lintText(source, { filePath: 'test/sample/sample.js' })
+    expect(reports[0].messages).to.have.lengthOf(1)
+    expect(reports[0].messages[0]).to.include({ ruleId: 'no-unused-vars', line: 2, column: 5 })
+  })
+
+  it('does not pair an unclosed {# with a later inline comment', async function () {
+    const source = '{% comment %}{#doStuff();\n{% endcomment %}\nvar unused = 1\n{# next #}'
+    const reports = await engine.lintText(source, { filePath: 'test/sample/sample.js' })
+    expect(reports[0].messages).to.have.lengthOf(1)
+    expect(reports[0].messages[0]).to.include({ ruleId: 'no-unused-vars', line: 3, column: 5 })
+  })
+
   it('returns errors on JS templates', async function() {
     const reports = await engine.lintFiles(['test/sample/sample.js'])
     expect(reports[0].errorCount).to.equal(2)
